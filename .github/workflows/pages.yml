@@ -22,6 +22,54 @@ jobs:
       - uses: actions/configure-pages@v5
       - run: |
           unzip -q BU-WebAR.zip -d _site
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          site = Path("_site")
+          assets = site / "assets"
+          catalog = site / "catalog.json"
+          scenes = json.loads(catalog.read_text(encoding="utf-8"))
+          removed = [scene for scene in scenes if scene["id"] == "card"]
+          kept = [scene for scene in scenes if scene["id"] != "card"]
+          assert any(scene["id"] == "yuree" for scene in kept), "Keep the Yuree door scene"
+
+          def asset_refs(value):
+              if isinstance(value, dict):
+                  for child in value.values():
+                      yield from asset_refs(child)
+              elif isinstance(value, list):
+                  for child in value:
+                      yield from asset_refs(child)
+              elif isinstance(value, str):
+                  name = value.removeprefix("assets/")
+                  if "/" not in name and (assets / name).is_file():
+                      yield name
+
+          for name in set(asset_refs(removed)) - set(asset_refs(kept)):
+              (assets / name).unlink()
+          catalog.write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
+
+          for filename in ("bu.js", "preview.js"):
+              path = site / filename
+              code = path.read_text(encoding="utf-8")
+              if filename == "bu.js":
+                  source = """const variant=new URLSearchParams(location.search).get('variant')==='card';
+          const scanning=catalog.filter(s=>s.id!==(variant?'yuree':'card'));"""
+                  if source in code:
+                      code = code.replace(source, "const scanning=catalog;", 1)
+                  assert "variant?'yuree':'card'" not in code
+              path.write_text(code.replace("catalog.json?v=1", "catalog.json?v=2"), encoding="utf-8")
+
+          for filename, entry in (("index.html", "bu.js"), ("preview.html", "preview.js")):
+              path = site / filename
+              page = path.read_text(encoding="utf-8")
+              for token in (entry + '"', entry + '?v=1"'):
+                  page = page.replace('src="' + token, 'src="' + entry + '?v=2"')
+              assert entry + "?v=2" in page, "Refresh the entry script cache"
+              path.write_text(page, encoding="utf-8")
+          print("Published scene IDs:", ", ".join(scene["id"] for scene in kept))
+          PY
           test -s _site/index.html
           test -s _site/preview.html
           test -s _site/catalog.json
