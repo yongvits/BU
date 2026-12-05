@@ -48,6 +48,30 @@ jobs:
 
           for name in set(asset_refs(removed)) - set(asset_refs(kept)):
               (assets / name).unlink()
+          woman = next(scene for scene in kept if scene["id"] == "woman")
+          woman["patchMotion"] = json.loads("[{\"node\":\"01-mushroom\",\"property\":\"position\",\"period\":10,\"duration\":8.4,\"curves\":[[0,1.43,0,-0.25757575757575585,7.983333333333333,-0.78,-0.2809917355371879,-0.19090909090909317,9.516666666666667,-0.87,0,0],[0,0.09,0,0,0.65,0.09,0,0],[0,-0.79,0,0,0.65,-0.78,0,0]]},{\"node\":\"All_Mummy\",\"property\":\"position\",\"period\":16,\"duration\":12,\"curves\":[[0.03333333333333333,-0.02,0,0,2.0833333333333335,-0.42,-0.25000000000000344,-0.2372881355932166,4.55,-0.38,0.4065040650406504,0.4263565891472868,15.166666666666666,5.07,0,0],[4.533333333333333,-0.3,0,0,5.133333333333334,-0.3,0,0],[0,-1.57,0,0,2.1,-1.57,0,0.19819819819820228,4.516666666666667,-0.83,0.17521367521367134,0]]},{\"node\":\"All_Mummy\",\"property\":\"rotation\",\"period\":16,\"duration\":12,\"curves\":[[0,0.1,0,0,2.0833333333333335,-1.01,-0.07981220657276117,0,4.533333333333333,-1,0,0,12.066666666666666,4.9,0,0,15.2,4.9,0,0],[0,-90,0,0,1.5166666666666666,-90,0,0,2.0833333333333335,0,0,0,4.1,0,0,0,4.6,90,0,0,15.2,90,0,0],[0,0,0,0,2.1,-2.94,0,0.19819819819820228,4.533333333333333,-1.21,0,0,15.2,-1.21,0,0]]},{\"node\":\"03_horseCTL\",\"property\":\"position\",\"period\":20,\"duration\":16.916666666666668,\"curves\":[[0,3.87,0,-0.25757575757575585,14.683333333333334,-1.8,-0.2809917355371879,-0.19090909090909317,16.966666666666665,-2,0,0],[0,-0.29,0,0,9.483333333333333,-0.29,0,0],[0,-0.68,0,0,8.383333333333333,-0.68,0,0,8.45,-0.72,0,0]]},{\"node\":\"All_Ebola\",\"property\":\"position\",\"period\":10,\"duration\":4,\"curves\":[[0,-1.26,0,0.3442028985507246,4.016666666666667,0.99,0.3791666666666676,0],[0,-0.32,0,0,0.6,-0.32,0,0],[0,-0.35,0,0,1,-0.35,0,0]]}]")
+          stage = site / "stage.js"
+          code = stage.read_text(encoding="utf-8")
+          start, tick = " let elapsed=0;", "  const t=(elapsed%8)*15/8;"
+          assert code.count(start) == code.count(tick) == 1
+          motion_runtime = """
+           const patchRotation=new T.Euler(0,0,0,'XYZ');
+           const motion=(spec.patchMotion??[]).map(a=>{
+            const node=world.getObjectByName(a.node);
+            if(!node)throw Error('Missing animated scene object: '+a.node);
+            return [node,a];
+           });
+           function updatePatchMotion(){
+            for(const [node,a] of motion){
+             const time=(elapsed%a.period)/a.period*a.duration;
+             const [x,y,z]=a.curves.map(c=>hermite(c,time));
+             if(a.property==='rotation')node.quaternion.setFromEuler(patchRotation.set(x*Math.PI/180,y*Math.PI/180,z*Math.PI/180,'XYZ'));
+             else node.position.set(x,y,z);
+            }
+           }
+           updatePatchMotion();
+          """
+          stage.write_text(code.replace(start, start + "\n" + motion_runtime, 1).replace(tick, "  updatePatchMotion();\n" + tick, 1), encoding="utf-8")
           catalog.write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
 
           for filename in ("bu.js", "preview.js"):
@@ -59,14 +83,14 @@ jobs:
                   if source in code:
                       code = code.replace(source, "const scanning=catalog;", 1)
                   assert "variant?'yuree':'card'" not in code
-              path.write_text(code.replace("catalog.json?v=1", "catalog.json?v=2"), encoding="utf-8")
+              path.write_text(code.replace("catalog.json?v=1", "catalog.json?v=3").replace("stage.js?v=1", "stage.js?v=3"), encoding="utf-8")
 
           for filename, entry in (("index.html", "bu.js"), ("preview.html", "preview.js")):
               path = site / filename
               page = path.read_text(encoding="utf-8")
               for token in (entry + '"', entry + '?v=1"'):
-                  page = page.replace('src="' + token, 'src="' + entry + '?v=2"')
-              assert entry + "?v=2" in page, "Refresh the entry script cache"
+                  page = page.replace('src="' + token, 'src="' + entry + '?v=3"')
+              assert entry + "?v=3" in page, "Refresh the entry script cache"
               path.write_text(page, encoding="utf-8")
           print("Published scene IDs:", ", ".join(scene["id"] for scene in kept))
           PY
