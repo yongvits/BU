@@ -1,0 +1,33 @@
+name: Deploy BU WebAR
+on:
+  push:
+    branches: [main]
+    paths: [BU-WebAR.zip, .github/workflows/pages.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: bu-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/configure-pages@v5
+      - run: |
+          unzip -q BU-WebAR.zip -d _site
+          test -s _site/index.html
+          test -s _site/preview.html
+          test -s _site/catalog.json
+          test -s _site/vendor/tracear/tracear_wasm_bg.wasm
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v4
+        id: deployment
