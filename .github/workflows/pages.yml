@@ -99,11 +99,19 @@ jobs:
                   assert yaw[i + 1] == 90
                   yaw[i + 1] = 180
 
+          # Man and Woman share the authored curves, but keep their own markers.
+          from copy import deepcopy
+          man = next(scene for scene in kept if scene["id"] == "man")
+          assert man["target"] != woman["target"]
+          man["patchMotion"] = deepcopy(woman["patchMotion"])
+          man_mushroom = next(node for node in walk(man["planes"]) if node["name"] == "01-mushroom")
+          assert man_mushroom["surface"]["texture"]["fps"] == texture["fps"]
+          man_mushroom["surface"]["texture"] = deepcopy(texture)
           # Warm both sprite sequences before the Woman timeline starts.
           load_first = "Promise.all(initialAssets(spec).map(async f=>"
           warmup = """
           const files=new Set(initialAssets(spec));
-          if(spec.id==='woman'){
+          if(spec.id==='woman'||spec.id==='man'){
            const visit=nodes=>{for(const node of nodes){for(const f of node.surface?.texture?.frames??[])files.add(f);visit(node.children??[]);}};
            visit(spec.planes);
           }
@@ -123,14 +131,14 @@ jobs:
                   if source in code:
                       code = code.replace(source, "const scanning=catalog;", 1)
                   assert "variant?'yuree':'card'" not in code
-              path.write_text(code.replace("catalog.json?v=1", "catalog.json?v=4").replace("stage.js?v=1", "stage.js?v=4"), encoding="utf-8")
+              path.write_text(code.replace("catalog.json?v=1", "catalog.json?v=5").replace("stage.js?v=1", "stage.js?v=5"), encoding="utf-8")
 
           for filename, entry in (("index.html", "bu.js"), ("preview.html", "preview.js")):
               path = site / filename
               page = path.read_text(encoding="utf-8")
               for token in (entry + '"', entry + '?v=1"'):
-                  page = page.replace('src="' + token, 'src="' + entry + '?v=4"')
-              assert entry + "?v=4" in page, "Refresh the entry script cache"
+                  page = page.replace('src="' + token, 'src="' + entry + '?v=5"')
+              assert entry + "?v=5" in page, "Refresh the entry script cache"
               path.write_text(page, encoding="utf-8")
           print("Published scene IDs:", ", ".join(scene["id"] for scene in kept))
           PY
