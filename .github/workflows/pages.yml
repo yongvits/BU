@@ -178,6 +178,22 @@ jobs:
                   page, removed = re.subn(r'<a\b[^>]*\bhref=["\'](?:\./)?preview\.html["\'][^>]*>[^<]*</a>', "", page)
                   assert removed == 1, "Expected to remove only the preview link from the scanner"
               path.write_text(page, encoding="utf-8")
+          # The shared FHY recorder is only active after BU presents its first camera frame.
+          bu = site / "bu.js"
+          code = bu.read_text(encoding="utf-8")
+          frame = " window.fhyCapture?.frame(ar,renderer,t);"
+          assert code.count(frame) == 1, "Expected camera capture bridge in BU"
+          code = code.replace(frame, " document.documentElement.classList.toggle('fhy-live',ar.active&&ar.mode==='camera'&&ar.fhyHasCameraFrame);\n" + frame, 1)
+          bu.write_text(code, encoding="utf-8")
+          capture = site / "ar-capture.js"
+          code = capture.read_text(encoding="utf-8")
+          assert code.count("'FHY-AR-'") == 1 and "Save to Photos" in code
+          capture.write_text(code.replace("'FHY-AR-'", "'BU-AR-'", 1), encoding="utf-8")
+          scanner = site / "index.html"
+          page = scanner.read_text(encoding="utf-8")
+          assert 'src="bu.js?v=11"' in page and 'src="ar-capture.js"' in page
+          page = page.replace('src="bu.js?v=11"', 'src="bu.js?v=13"').replace('src="ar-capture.js"', 'src="ar-capture.js?v=13"')
+          scanner.write_text(page, encoding="utf-8")
           print("Published scene IDs:", ", ".join(scene["id"] for scene in kept))
           PY
           test -s _site/index.html
