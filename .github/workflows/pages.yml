@@ -173,6 +173,10 @@ jobs:
               for token in (entry + '"', entry + '?v=1"'):
                   page = page.replace('src="' + token, 'src="' + entry + '?v=11"')
               assert entry + "?v=11" in page, "Refresh the entry script cache"
+              if filename == "index.html":
+                  import re
+                  page, removed = re.subn(r'<a\b[^>]*\bhref=["\'](?:\./)?preview\.html["\'][^>]*>[^<]*</a>', "", page)
+                  assert removed == 1, "Expected to remove only the preview link from the scanner"
               path.write_text(page, encoding="utf-8")
           print("Published scene IDs:", ", ".join(scene["id"] for scene in kept))
           PY
